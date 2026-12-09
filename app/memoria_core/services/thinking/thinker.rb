@@ -167,7 +167,10 @@ module Thinking
         fns = [memory_fn]
         fns += Thinking::MemoryMaintenanceTools.definitions[:functionDeclarations]
         # claude -p のときは Claude Code の WebSearch を使う（ClaudeCli::Runner）
-        fns += Thinking::WebSearchTool.definition[:functionDeclarations] unless ClaudeCli.enabled?
+        # Gemini API の google_search grounding は明示的に有効化された場合のみ宣言する
+        if !ClaudeCli.enabled? && Thinking::WebSearchTool.enabled?
+          fns += Thinking::WebSearchTool.definition[:functionDeclarations]
+        end
 
         # 予定の管理などはプラグインとして足される
         fns += MemoriaServer::Plugin.gemini_declarations(character, scene: :thinking)

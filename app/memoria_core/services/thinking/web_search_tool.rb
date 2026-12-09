@@ -1,7 +1,11 @@
 module Thinking
   # Web検索ツール（Thinkerから利用）
-  # Gemini APIのgoogle_search grounding機能を使用
+  # Gemini APIのgoogle_search grounding機能を使用（既定無効・GEMINI_ALLOW_GROUNDING=true 時のみ有効）
   class WebSearchTool
+    def self.enabled?
+      ENV["GEMINI_ALLOW_GROUNDING"].to_s.strip.downcase == "true"
+    end
+
     def self.definition
       {
         functionDeclarations: [{
@@ -19,6 +23,10 @@ module Thinking
     end
 
     def self.execute(query, llm_client:)
+      unless enabled?
+        return { error: "Web検索（Gemini Google Search grounding）は無効化されています" }
+      end
+
       # Gemini APIのgoogle_search grounding経由で検索
       client = Gemini::Client.new(ENV.fetch("GEMINI_API_KEY"))
       response = client.generate_content(
