@@ -3,8 +3,9 @@ require "tmpdir"
 require "digest"
 
 module ClaudeCli
-  # claude -p（または codex exec）を1回実行する。どちらで動かすかは LLM_CLI_BACKEND で決める
-  # （claude / codex。未設定なら claude）。コマンドの組み立てと出力の読み方は Backends::Claude / Backends::Codex にある。
+  # claude -p（または codex exec・agy）を1回実行する。どちらで動かすかは LLM_CLI_BACKEND で決める
+  # （claude / codex / agy。未設定なら claude）。コマンドの組み立てと出力の読み方は Backends::Claude / Backends::Codex /
+  # Backends::Agy にある。
   #
   # キャラクターを指定したときは、そのツールを MCP サーバ（bin/memoria_mcp）として渡す。
   # MCP サーバは実行したツールの記録を一時ファイル（JSON Lines）に書き、ここで読み戻して返す。
@@ -36,8 +37,8 @@ module ClaudeCli
 
     attr_reader :backend
 
-    # @param backend [String, Symbol, #command_line] "claude" / "codex"、またはバックエンドそのもの
-    # @param command [String, nil] 実行するコマンド（未設定なら CLAUDE_CLI_COMMAND / CODEX_CLI_COMMAND）
+    # @param backend [String, Symbol, #command_line] "claude" / "codex" / "agy"、またはバックエンドそのもの
+    # @param command [String, nil] 実行するコマンド（未設定なら CLAUDE_CLI_COMMAND / CODEX_CLI_COMMAND / AGY_CLI_COMMAND）
     def initialize(backend: ClaudeCli.backend,
                    command: nil,
                    timeout: ENV.fetch("CLAUDE_CLI_TIMEOUT", DEFAULT_TIMEOUT).to_i,
@@ -50,6 +51,10 @@ module ClaudeCli
                    settings: ENV["CLAUDE_CLI_SETTINGS"].presence,
                    codex_home: ENV["CODEX_CLI_HOME"].presence,
                    codex_sandbox: ENV["CODEX_CLI_SANDBOX"].presence,
+                   agy_home: ENV["AGY_CLI_HOME"].presence,
+                   agy_fallback_homes: ENV["AGY_CLI_FALLBACK_HOMES"].to_s.split(",").map(&:strip).reject(&:empty?),
+                   agy_settings: ENV["AGY_CLI_SETTINGS"].presence,
+                   agy_keep_conversations: ENV["AGY_CLI_KEEP_CONVERSATIONS"] == "1",
                    mcp_command: Rails.root.join("bin/memoria_mcp").to_s,
                    lazy_mcp: ENV.fetch("CLAUDE_CLI_LAZY_MCP", "0") == "1",
                    persistent: ClaudeCli.persistent?,
@@ -59,6 +64,10 @@ module ClaudeCli
         when "codex"
           Backends::Codex.new(command: command || ENV.fetch("CODEX_CLI_COMMAND", "codex"), home: codex_home,
                               sandbox: codex_sandbox, tool_timeout: idle_timeout)
+        when "agy"
+          Backends::Agy.new(command: command || ENV.fetch("AGY_CLI_COMMAND", "agy"), home: agy_home,
+                            fallback_homes: agy_fallback_homes, settings: agy_settings,
+                            keep_conversations: agy_keep_conversations)
         when "claude", ""
           Backends::Claude.new(command: command || ENV.fetch("CLAUDE_CLI_COMMAND", "claude"), max_turns: max_turns, settings: settings)
         else
@@ -117,10 +126,27 @@ module ClaudeCli
         relay = on_progress && @backend.progress_relay(on_progress)
         background = @backend.respond_to?(:background_tracker) ? @backend.background_tracker : nil
         builtin = character ? @builtin_tools_by_character.fetch(character.vault_dir_name, @builtin_tools) : []
+        # agy は、実行ごとの作業場所（エージェントの定義を置く）で動かし、キャラクターの作業ディレクトリを足す
+        # MCP のツールの名前も渡す（agy は名前を挙げたツールだけを最初から見せる）
+        extra = if @backend.respond_to?(:workspace)
+                  { work_dir: (work_dir if character && @work_dir), mcp_tools: character ? tool_names(character, scene, platform, long_think) : [] }
+                else
+                  {}
+                end
         cmd = @backend.command_line(dir: dir, system_prompt: system_prompt, model: model, mcp_config: config,
-                                    builtin: builtin, json_schema: json_schema)
-        stdout, stderr, status = execute(cmd, prompt, work_dir, relay, long_think: character && long_think, background: background)
-        parsed = @backend.parse(stdout, stderr, status, json_schema: json_schema)
+                                    builtin: builtin, json_schema: json_schema, **extra)
+        work_dir = @backend.workspace(dir) if @backend.respond_to?(:workspace)
+        parsed = nil
+        stdout = nil
+        loop do
+          stdout, stderr, status = execute(cmd, prompt, work_dir, relay, long_think: character && long_think, background: background)
+          @backend.cleanup(stdout) if @backend.respond_to?(:cleanup)
+          parsed = @backend.parse(stdout, stderr, status, json_schema: json_schema)
+          break
+        rescue Error => e
+          # agy: 利用枠が切れたら、ツールを使う前なら別のアカウントで動き直す
+          raise unless @backend.respond_to?(:switch_account) && read_events(events_path).empty? && @backend.switch_account(e, stdout)
+        end
 
         Result.new(text: parsed[:text], tool_events: read_events(events_path) + parsed[:builtin_events], model: model,
                    structured: parsed[:structured], followups: parsed[:followups] || [])
@@ -238,6 +264,12 @@ module ClaudeCli
       nil
     end
 
+    # キャラクターのツールの名前（MCP サーバが出すもの）
+    def tool_names(character, scene, platform, long_think)
+      ToolProvider.build(character: character, scene: scene, platform: platform, long_think_path: long_think.path)
+                  .tools.filter_map { |tool| (tool[:name] || tool["name"]).to_s.presence }
+    end
+
     def mcp_config(character, scene, platform, trigger_type, events_path, long_think, usage_context = nil, tools_path = nil, record_id = nil, route_path = nil)
       args = ["--character", character.id.to_s, "--scene", scene.to_s]
       args += ["--record-id", record_id.to_s] if record_id
@@ -285,7 +317,7 @@ module ClaudeCli
             out
           end
           readers << Thread.new { stderr.read }
-          stdin.write(prompt)
+          stdin.write(@backend.respond_to?(:stdin) ? @backend.stdin(prompt) : prompt)
           stdin.close
 
           # 答えのあとに経過時間の上限が来たら、残った作業を止めて、そこまでの出力（答え）を読む

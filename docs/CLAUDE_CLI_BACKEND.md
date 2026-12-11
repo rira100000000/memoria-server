@@ -16,6 +16,7 @@
 埋め込みなどは Gemini のままなので、`GEMINI_API_KEY` は引き続き必要です。
 
 `LLM_CLI_BACKEND=codex` にすると、`claude -p` の代わりに `codex exec`（Codex CLI）で同じ処理を動かせます（[codex exec で動かす](#codex-exec-で動かす)）。
+`LLM_CLI_BACKEND=agy` にすると、`agy`（Antigravity CLI）で動かせます（[agy で動かす](#agy-で動かす)）。
 
 ## 設定
 
@@ -223,6 +224,71 @@ codex-cli 0.164 で確かめた対応です。
 | `--model sonnet` | `--model` と `-c model_reasoning_effort=...`（`CODEX_CLI_MODEL` などの `:` の後ろ） |
 
 組み込みツールの記録の名前は、Web検索が `web_search`（Web のページを開いたものは `web_fetch`）、コマンドの実行が `shell`、ファイルの変更が `file_change` です。
+
+## agy で動かす
+
+`LLM_CLI_BACKEND=agy` にすると、会話・思考ループ・軽い作業のすべてを `agy`（Antigravity CLI の非対話実行）で動かします。呼び出し側は同じままで、`ClaudeCli::Backends::Agy` が入れ替わります。
+
+```bash
+MEMORIA_AGENT_BACKEND=claude_cli
+LLM_CLI_BACKEND=agy
+# AGY_CLI_COMMAND=agy                              # agy コマンドのパス（PATH にないとき）
+# AGY_CLI_MODEL=gemini-4-hydrogen-medium           # 会話と思考ループ（agy models で出る名前）
+# AGY_CLI_CHAT_MODEL=gemini-4-hydrogen-medium      # 会話だけ別のモデルにする（未設定なら AGY_CLI_MODEL）
+# AGY_CLI_DEEP_MODEL=gemini-4-neon-high            # 込み入った会話で切り替えるモデル（use_deep_model）
+# AGY_CLI_LIGHT_MODEL=gemini-4-hydrogen-low        # 振り返りなどの軽い作業
+# AGY_CLI_SETTINGS=/path/to/agy-settings.json      # agy に渡す設定ファイル（permissions の deny など）
+# AGY_CLI_HOME=/path/to/home-for-agy               # agy に渡す HOME（別のアカウントで動かすとき。下を参照）
+# AGY_CLI_FALLBACK_HOMES=/home/me                 # 利用枠が切れたときに順に使う HOME（","区切り）
+# AGY_CLI_KEEP_CONVERSATIONS=1                     # agy が残す会話の記録を消さない（調べるとき）
+```
+
+`CLAUDE_CLI_IDLE_TIMEOUT`・`CLAUDE_CLI_TIMEOUT`・`CLAUDE_CLI_WORKDIR`・`CLAUDE_CLI_BUILTIN_TOOLS`・`CLAUDE_CLI_BUILTIN_TOOLS_BY_CHARACTER` は agy でもそのまま使います。会話のあいだ起動したままにする仕組み（`CLAUDE_CLI_PERSISTENT`）は claude -p だけで、agy では返答ごとに起動します。
+
+### 権限
+
+`--dangerously-skip-permissions` で動かします。止めたい操作は `AGY_CLI_SETTINGS` の設定ファイルの `permissions.deny` に書きます（`--dangerously-skip-permissions` でも効きます）。
+
+```json
+{
+  "permissions": {
+    "deny": ["command(git push --force)", "command(git reset)", "write_file(.git)", "write_file(/path/to/protected/dir)"]
+  }
+}
+```
+
+`command(...)` はコマンドの頭の語で合わせます（`&&` でつないだものも1つずつ見ます）。`write_file(...)` はディレクトリを指定するとその下すべてで、ファイルの作成と編集の両方を止めます。相対パスは作業場所（作業ディレクトリ）からです。`**` などのワイルドカードは使えません。
+
+### 別のアカウントで動かす（AGY_CLI_HOME）
+
+agy はサインインと会話の記録を `$HOME/.gemini` に置きます。ほかの場所を指す設定はないので、別のアカウントの利用枠で動かすときは、agy に別の HOME を渡します。
+
+```bash
+HOME=/path/to/home-for-agy agy login
+```
+
+`AGY_CLI_FALLBACK_HOMES` に HOME を並べると、利用枠が切れて動けなかったとき（まだツールを使っていないとき）に、次の HOME で動き直します。切れた HOME は、エラーにある戻る時刻（"Resets in 2h30m"。読めなければ30分）まで、ほかの HOME より後に回します。
+
+HOME を変えると、キャラクターが実行するコマンドからも `~` が変わって見えます（git の設定など）。コマンドを使わせるとき（`CLAUDE_CLI_BUILTIN_TOOLS=default`）は、`.gemini` 以外を本来の HOME へのリンクにした HOME を使ってください。memoria のツールの MCP サーバは、本来の HOME で動かします。
+
+### claude -p との違い
+
+agy 1.5.29 で確かめた対応です。
+
+| claude -p | agy |
+| --- | --- |
+| `--system-prompt` | 引数がない。実行ごとの作業場所に、カスタムエージェントのファイル（`.agents/agents/memoria-character.md`）を書いて `--agent` で選ぶ。`excludeDefaultComponents: true` で agy の既定の指示・利用者のルール（`~/.gemini/AGENTS.md` など）・既定のツールを外す |
+| `--output-format stream-json` | `--output-format stream-json`（`init`、`step_update` の `agent_response`・`tool`・`finish`、最後に `result`） |
+| プロンプト（標準入力） | `--input-format stream-json` で、`{"event":"user","message":{"content":"..."}}` の1行を標準入力に渡す（引数では長さの上限に当たる） |
+| `--mcp-config`（ファイル） | 作業場所の `.agents/mcp_config.json`。既定の指示を外すと、遅れて読み込むツールの一覧がモデルに見えないので、キャラクターのツールは名前を挙げて `eager` にする。モデルには `mcp_memoria_<名前>` で見える（システムプロンプトの末尾で伝える） |
+| `--json-schema` | `--json-schema`（ファイル）。答えは `result.structured_output`。答えは `finish` ツールで返すので、ツールの一覧に足す |
+| `--max-turns` | 相当するものがない |
+| `--tools WebSearch,WebFetch` | エージェントの `tools: [search_web, read_url_content]` |
+| `--tools default` と `--settings` | `tools` にファイル・コマンド・Web のツールを並べる（ブラウザ操作・サブエージェントは入れない）。権限は `AGY_CLI_SETTINGS` |
+| `--setting-sources ""` | `excludeDefaultComponents: true`。作業ディレクトリ（`CLAUDE_CLI_WORKDIR`）は `--add-dir` で足す（そこの `AGENTS.md` は読まれない） |
+| `--no-session-persistence` | 終わったら `agy conversations clean` で消す |
+
+組み込みツールの記録の名前は、Web検索が `web_search`、ページの取得が `web_fetch`、コマンドの実行が `shell`、ほかは agy のツールの名前です。
 
 ## 規約について
 

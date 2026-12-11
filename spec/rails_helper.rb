@@ -3,7 +3,8 @@ ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 # 手元の .env で claude -p バックエンドを設定していても、テストは既定のまま動かす
 ENV.delete("MEMORIA_AGENT_BACKEND")
-ENV.keys.grep(/\A(CLAUDE|CODEX)_CLI_/).each { |key| ENV.delete(key) }
+ENV.delete("LLM_CLI_BACKEND")
+ENV.keys.grep(/\A(CLAUDE|CODEX|AGY)_CLI_/).each { |key| ENV.delete(key) }
 abort("The Rails environment is running in production mode!") if Rails.env.production?
 require "rspec/rails"
 require "webmock/rspec"
