@@ -25,9 +25,9 @@ module ClaudeCli
   CODEX_DEFAULT_MODEL = "gpt-6.1-sol:medium"
   CODEX_DEFAULT_DEEP_MODEL = "gpt-6.1-sol:high"
   CODEX_DEFAULT_LIGHT_MODEL = "gpt-6-luna:low"
-  AGY_DEFAULT_MODEL = "gemini-4-hydrogen-medium"
+  AGY_DEFAULT_MODEL = "gemini-helium-medium"
   AGY_DEFAULT_DEEP_MODEL = "gemini-4-neon-high"
-  AGY_DEFAULT_LIGHT_MODEL = "gemini-4-hydrogen-low"
+  AGY_DEFAULT_LIGHT_MODEL = "gemini-helium-low"
   @last_notice_at = {}
   @notice_mutex = Mutex.new
 

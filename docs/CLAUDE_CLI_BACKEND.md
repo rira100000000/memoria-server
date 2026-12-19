@@ -233,10 +233,10 @@ codex-cli 0.164 で確かめた対応です。
 MEMORIA_AGENT_BACKEND=claude_cli
 LLM_CLI_BACKEND=agy
 # AGY_CLI_COMMAND=agy                              # agy コマンドのパス（PATH にないとき）
-# AGY_CLI_MODEL=gemini-4-hydrogen-medium           # 会話と思考ループ（agy models で出る名前）
-# AGY_CLI_CHAT_MODEL=gemini-4-hydrogen-medium      # 会話だけ別のモデルにする（未設定なら AGY_CLI_MODEL）
+# AGY_CLI_MODEL=gemini-helium-medium               # 会話と思考ループ（agy models で出る名前）
+# AGY_CLI_CHAT_MODEL=gemini-helium-medium          # 会話だけ別のモデルにする（未設定なら AGY_CLI_MODEL）
 # AGY_CLI_DEEP_MODEL=gemini-4-neon-high            # 込み入った会話で切り替えるモデル（use_deep_model）
-# AGY_CLI_LIGHT_MODEL=gemini-4-hydrogen-low        # 振り返りなどの軽い作業
+# AGY_CLI_LIGHT_MODEL=gemini-helium-low            # 振り返りなどの軽い作業
 # AGY_CLI_SETTINGS=/path/to/agy-settings.json      # agy に渡す設定ファイル（permissions の deny など）
 # AGY_CLI_HOME=/path/to/home-for-agy               # agy に渡す HOME（別のアカウントで動かすとき。下を参照）
 # AGY_CLI_FALLBACK_HOMES=/home/me                 # 利用枠が切れたときに順に使う HOME（","区切り）

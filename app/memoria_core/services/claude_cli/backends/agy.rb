@@ -119,7 +119,7 @@ module ClaudeCli
         File.join(dir, "agy")
       end
 
-      # @param model [String] agy のモデル名（例: "gemini-4-hydrogen-medium"）
+      # @param model [String] agy のモデル名（例: "gemini-helium-medium"）
       # @param work_dir [String, nil] キャラクターの作業ディレクトリ（--add-dir で足す）
       # @param mcp_tools [Array<String>] MCP サーバが出すツールの名前（最初から見せる）
       def command_line(dir:, system_prompt:, model:, mcp_config:, builtin:, json_schema: nil, work_dir: nil, mcp_tools: [])

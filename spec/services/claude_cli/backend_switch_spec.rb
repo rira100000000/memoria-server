@@ -65,17 +65,17 @@ RSpec.describe ClaudeCli, "choosing claude or codex" do
     expect(described_class.failure_notice(ClaudeCli::Error.new("x"), what: "返答")).to include("codex exec が使えなかった")
   end
 
-  it "uses agy with Hydrogen for usual work and Neon for involved conversations by default" do
+  it "uses agy with Helium for usual work and Neon for involved conversations by default" do
     ENV["LLM_CLI_BACKEND"] = "agy"
     ENV["MEMORIA_AGENT_BACKEND"] = "claude_cli"
     %w[AGY_CLI_MODEL AGY_CLI_CHAT_MODEL AGY_CLI_DEEP_MODEL AGY_CLI_LIGHT_MODEL].each { |k| ENV.delete(k) }
     ENV["CLAUDE_CLI_PERSISTENT"] = "1"
 
     expect(described_class.backend).to eq("agy")
-    expect(described_class.model).to eq("gemini-4-hydrogen-medium")
-    expect(described_class.chat_model).to eq("gemini-4-hydrogen-medium")
+    expect(described_class.model).to eq("gemini-helium-medium")
+    expect(described_class.chat_model).to eq("gemini-helium-medium")
     expect(described_class.model(deep: true)).to eq("gemini-4-neon-high")
-    expect(described_class.light_model).to eq("gemini-4-hydrogen-low")
+    expect(described_class.light_model).to eq("gemini-helium-low")
     expect(described_class.deep_model_available?).to be(true)
     expect(described_class.persistent?).to be(false)
     expect(ClaudeCli::Runner.new.backend).to be_a(ClaudeCli::Backends::Agy)
@@ -84,16 +84,16 @@ RSpec.describe ClaudeCli, "choosing claude or codex" do
 
   it "uses the agy models from the settings" do
     ENV["LLM_CLI_BACKEND"] = "agy"
-    ENV["AGY_CLI_MODEL"] = "gemini-4-hydrogen-high"
-    ENV["AGY_CLI_CHAT_MODEL"] = "gemini-4-hydrogen-low"
+    ENV["AGY_CLI_MODEL"] = "gemini-helium-high"
+    ENV["AGY_CLI_CHAT_MODEL"] = "gemini-helium-low"
     ENV["AGY_CLI_DEEP_MODEL"] = "gemini-4-neon-xhigh"
-    ENV["AGY_CLI_LIGHT_MODEL"] = "gemini-4-hydrogen-low"
+    ENV["AGY_CLI_LIGHT_MODEL"] = "gemini-helium-low"
     ENV["CLAUDE_CLI_MODEL"] = "sonnet"
 
-    expect(described_class.model).to eq("gemini-4-hydrogen-high")
-    expect(described_class.chat_model).to eq("gemini-4-hydrogen-low")
+    expect(described_class.model).to eq("gemini-helium-high")
+    expect(described_class.chat_model).to eq("gemini-helium-low")
     expect(described_class.chat_model(deep: true)).to eq("gemini-4-neon-xhigh")
-    expect(described_class.light_model).to eq("gemini-4-hydrogen-low")
+    expect(described_class.light_model).to eq("gemini-helium-low")
   end
 
   it "uses the chat model only for conversations" do

@@ -68,13 +68,13 @@ RSpec.describe ClaudeCli::Backends::Agy do
 
   describe "the command line" do
     it "runs a custom agent with stream-json in and out, and the prompt on stdin" do
-      runner(ok).run(system_prompt: "SYS", prompt: "こんにちは", model: "gemini-4-hydrogen-low")
+      runner(ok).run(system_prompt: "SYS", prompt: "こんにちは", model: "gemini-helium-low")
 
       args = recorded["args"]
       expect(option("--agent")).to eq("memoria-character")
       expect(option("--output-format")).to eq("stream-json")
       expect(option("--input-format")).to eq("stream-json")
-      expect(option("--model")).to eq("gemini-4-hydrogen-low")
+      expect(option("--model")).to eq("gemini-helium-low")
       expect(args).to include("--dangerously-skip-permissions", "--disable-slash-commands")
       expect(args.last).to eq("--print=")
       expect(JSON.parse(recorded["stdin"])).to eq("event" => "user", "message" => { "content" => "こんにちは" })
