@@ -129,10 +129,10 @@ module ClaudeCli
         # agy は、実行ごとの作業場所（エージェントの定義を置く）で動かし、キャラクターの作業ディレクトリを足す
         # MCP のツールの名前も渡す（agy は名前を挙げたツールだけを最初から見せる）
         extra = if @backend.respond_to?(:workspace)
-                  { work_dir: (work_dir if character && @work_dir), mcp_tools: character ? tool_names(character, scene, platform, long_think) : [] }
-                else
-                  {}
-                end
+          { work_dir: (work_dir if character && @work_dir), mcp_tools: character ? tool_names(character, scene, platform, long_think) : [] }
+        else
+          {}
+        end
         cmd = @backend.command_line(dir: dir, system_prompt: system_prompt, model: model, mcp_config: config,
                                     builtin: builtin, json_schema: json_schema, **extra)
         work_dir = @backend.workspace(dir) if @backend.respond_to?(:workspace)
